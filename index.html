@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050505">
+  <title>Ajsm</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Tahoma, Arial, sans-serif;
+      background: #050505;
+      color: #f5f2f2;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(ellipse at 50% 45%, #171111 0, #090808 48%, #050505 80%);
+    }
+
+    main {
+      width: min(100% - 32px, 430px);
+      text-align: center;
+      padding: 18px 18px 24px;
+    }
+
+    .art {
+      display: block;
+      width: 100%;
+      aspect-ratio: 1;
+      object-fit: cover;
+      border-radius: 12px;
+      background: #000;
+      box-shadow: 0 15px 65px #000, 0 0 45px #a20d171c;
+    }
+
+    h1 {
+      margin: 19px 0 0;
+      color: #ef202a;
+      font-family: "Segoe Script", "Brush Script MT", cursive;
+      font-size: clamp(2rem, 9vw, 2.8rem);
+      font-style: italic;
+      font-weight: 700;
+      text-shadow: 0 0 20px #ec101c48;
+    }
+
+    .hint {
+      min-height: 1.4em;
+      margin: 10px 0 0;
+      color: #857c7d;
+      font-size: .78rem;
+    }
+
+    .hint:empty { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <img class="art" src="./ghostface.gif" alt="Ghostface">
+    <h1>Abu Jassem ;)</h1>
+    <p class="hint" id="hint" aria-live="polite"></p>
+  </main>
+  <script>
+    const duration = 30;
+    const hint = document.querySelector("#hint");
+    let context;
+    let started = false;
+    let endTimer;
+
+    function addTone(frequency, start, length, volume, type) {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = type || "sine";
+      oscillator.frequency.setValueAtTime(frequency, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(volume, start + 0.18);
+      gain.gain.setValueAtTime(volume, start + Math.max(0.2, length - 0.3));
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+      oscillator.connect(gain).connect(context.destination);
+      oscillator.start(start);
+      oscillator.stop(start + length + 0.02);
+    }
+
+    function composeTheme() {
+      const now = context.currentTime;
+      const end = now + duration;
+      const master = context.createGain();
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.exponentialRampToValueAtTime(0.22, now + 2.5);
+      master.gain.setValueAtTime(0.22, end - 3);
+      master.gain.exponentialRampToValueAtTime(0.0001, end);
+      master.connect(context.destination);
+
+      const bass = context.createOscillator();
+      const bassGain = context.createGain();
+      bass.type = "sine";
+      bass.frequency.setValueAtTime(55, now);
+      bass.frequency.linearRampToValueAtTime(49, end);
+      bassGain.gain.value = 0.22;
+      bass.connect(bassGain).connect(master);
+      bass.start(now);
+      bass.stop(end);
+
+      const notes = [220, 261.63, 311.13, 261.63, 196, 233.08, 293.66, 233.08];
+      for (let time = 0, index = 0; time < duration - 1; time += 1.5, index++) {
+        const noteStart = now + time;
+        const oscillator = context.createOscillator();
+        const envelope = context.createGain();
+        oscillator.type = "triangle";
+        oscillator.frequency.setValueAtTime(notes[index % notes.length], noteStart);
+        envelope.gain.setValueAtTime(0.0001, noteStart);
+        envelope.gain.exponentialRampToValueAtTime(0.15, noteStart + 0.12);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, noteStart + 1.35);
+        oscillator.connect(envelope).connect(master);
+        oscillator.start(noteStart);
+        oscillator.stop(noteStart + 1.4);
+      }
+
+      const highNote = context.createOscillator();
+      const highGain = context.createGain();
+      highNote.type = "sine";
+      highNote.frequency.setValueAtTime(440, now + 4);
+      highNote.frequency.exponentialRampToValueAtTime(220, end - 1);
+      highGain.gain.setValueAtTime(0.0001, now);
+      highGain.gain.linearRampToValueAtTime(0.09, now + 8);
+      highGain.gain.setValueAtTime(0.09, end - 4);
+      highGain.gain.exponentialRampToValueAtTime(0.0001, end);
+      highNote.connect(highGain).connect(master);
+      highNote.start(now);
+      highNote.stop(end);
+
+      endTimer = window.setTimeout(async () => {
+        started = false;
+        hint.textContent = "";
+        await context.close();
+        context = undefined;
+      }, duration * 1000);
+    }
+
+    async function startTheme() {
+      if (started) return;
+      try {
+        if (!context) context = new (window.AudioContext || window.webkitAudioContext)();
+        if (context.state !== "running") {
+          hint.textContent = "المتصفح حاجب التشغيل التلقائي — المس الشاشة حتى يشتغل الصوت.";
+          await context.resume();
+        }
+        if (context.state !== "running" || started) return;
+        started = true;
+        hint.textContent = "";
+        composeTheme();
+      } catch (error) {
+        hint.textContent = "المتصفح حاجب التشغيل التلقائي — المس الشاشة حتى يشتغل الصوت.";
+      }
+    }
+
+    startTheme();
+    window.addEventListener("pointerdown", startTheme);
+    window.addEventListener("keydown", startTheme);
+  </script>
+</body>
+</html>
