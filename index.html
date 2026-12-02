@@ -214,6 +214,7 @@
     const repeatButton = document.querySelector("#repeat");
     let context;
     let started = false;
+    let activeMaster;
     let endTimer;
     let progressTimer;
     let startedAt = 0;
@@ -235,6 +236,7 @@
       const now = context.currentTime;
       const end = now + duration;
       const master = context.createGain();
+      activeMaster = master;
       master.gain.setValueAtTime(0.0001, now);
       master.gain.exponentialRampToValueAtTime(0.22, now + 2.5);
       master.gain.setValueAtTime(0.22, end - 3);
@@ -291,6 +293,7 @@
         hint.textContent = "انتهى اللحن — اضغط «إعادة» لسماعه مرة ثانية.";
         const finishedContext = context;
         context = undefined;
+        activeMaster = undefined;
         await finishedContext.close();
       }, duration * 1000);
     }
@@ -302,7 +305,7 @@
         if (!context) context = new (window.AudioContext || window.webkitAudioContext)();
         const audioContext = context;
         if (audioContext.state !== "running") {
-          hint.textContent = "المتصفح حاجب التشغيل التلقائي — المس الشاشة حتى يشتغل الصوت.";
+          hint.textContent = "التشغيل التلقائي محظور — اضغط «إعادة» لبدء اللحن.";
           await audioContext.resume();
         }
         if (audioContext.state !== "running" || started || attempt !== requestId || context !== audioContext) return;
@@ -312,7 +315,7 @@
       } catch (error) {
         if (attempt !== requestId) return;
         started = false;
-        hint.textContent = "تعذّر تشغيل الصوت بهذا المتصفح.";
+        hint.textContent = "تعذّر تشغيل الصوت — جرّب الضغط على «إعادة».";
       }
     }
 
@@ -323,6 +326,7 @@
       started = false;
       const stoppedContext = context;
       context = undefined;
+      activeMaster = undefined;
       if (stoppedContext && stoppedContext.state !== "closed") {
         await stoppedContext.close();
       }
@@ -331,9 +335,17 @@
     }
 
     stopButton.addEventListener("click", () => stopTheme(true));
-    repeatButton.addEventListener("click", async () => {
-      await stopTheme(false);
-      await startTheme();
+    repeatButton.addEventListener("click", () => {
+      if (started && context && context.state === "running" && activeMaster) {
+        window.clearTimeout(endTimer);
+        window.clearInterval(progressTimer);
+        const now = context.currentTime;
+        activeMaster.gain.cancelScheduledValues(now);
+        activeMaster.gain.setValueAtTime(0.0001, now);
+        started = false;
+        hint.textContent = "";
+      }
+      startTheme();
     });
 
     startTheme();
